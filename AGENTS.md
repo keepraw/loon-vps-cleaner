@@ -99,3 +99,11 @@ git var GIT_COMMITTER_IDENT
 ### 本项目的特殊约定
 
 两份 README 保留各自已有的功能与使用教程，部署只链接到 `DEPLOY.md`。
+
+## 界面设计规范
+
+设计或修改界面前，先阅读 Keepraw 品牌理念与 Web 设计规范。使用 `design-v1.0.0` 的官方 Logo、主题和组件样式。
+
+- 品牌理念：https://raw.githubusercontent.com/keepraw/brand/design-v1.0.0/README.md
+- Web 设计规范：https://raw.githubusercontent.com/keepraw/brand/design-v1.0.0/design-system/README.md
+- 本仓库的副本在 `registry/static/keepraw/`，版本记在该目录的 `VERSION`。这些文件只从 keepraw/brand 整体更新，不要在本仓库里修改。
