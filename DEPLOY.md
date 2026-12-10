@@ -53,11 +53,13 @@ curl -fsS http://127.0.0.1:8110/api/status
 1. 在旧容器已停、数据不再写入时，以 root 进入旧目录，直接备份 `.env` 和整个 `data/`。不要运行旧 `backup.sh`；它还要求旧反向代理文件存在。
 
    ```bash
-   cd /opt/loon-vps-cleaner
-   umask 077
-   backup="/root/loon-vps-cleaner-standalone-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
-   tar -czf "$backup" .env data/
-   tar -tzf "$backup"
+   (
+     cd /opt/loon-vps-cleaner
+     umask 077
+     backup="/root/loon-vps-cleaner-standalone-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+     tar -czf "$backup" .env data/
+     tar -tzf "$backup"
+   )
    ```
 
 2. 确认其他站点已完成上面的迁移。旧目录若已执行 `docker compose down`，无需重复执行；在旧容器已停止、不再占用 80/443 的前提下，如宿主机 Caddy 尚未配置，执行「首次部署」里的 keepraw/ops `host/bootstrap.sh`，确认 `systemctl is-active caddy.service` 返回 `active`。
@@ -66,6 +68,7 @@ curl -fsS http://127.0.0.1:8110/api/status
    ```bash
    cd /opt
    mv loon-vps-cleaner loon-vps-cleaner-legacy
+   umask 022
    git clone https://github.com/keepraw/loon-vps-cleaner.git /opt/loon-vps-cleaner
    cd /opt/loon-vps-cleaner
    cp -p /opt/loon-vps-cleaner-legacy/.env .env
@@ -74,6 +77,9 @@ curl -fsS http://127.0.0.1:8110/api/status
    ```
 
    必须去掉旧 `.env` 的 `COMPOSE_PROJECT_NAME`，否则它会覆盖 `compose.yaml` 固定的项目名。其余五个旧变量 `DEPLOYMENT_MODE`、`PROXY_TYPE`、`PROXY_DOCKER_NETWORK`、`REGISTRY_HOST_PORT` 和 `SUBSTORE_IMAGE` 可留可删。留着只会多出五个 Registry 不读取的容器环境变量，不改变部署模式、网络、端口或镜像。保留原有的 `ADMIN_HASH` 和其他密钥；如果旧 `ADMIN_HASH` 为空，停止迁移。
+
+   如果已在 `umask 077` 下克隆，容器内的 UID 10001 会读不到 `/app/app.py`。在 `/opt/loon-vps-cleaner` 依次执行 `umask 022` 和 `chmod -R a+rX registry`，再执行第 4 步重建镜像。
+
 4. 执行 `bash setup.sh`，再执行 `curl -fsS http://127.0.0.1:8110/api/status`。用原管理员账号登录管理页面，确认已有数据和订阅仍在，再确认其他站点的访问正常。
 
 ## 备份
