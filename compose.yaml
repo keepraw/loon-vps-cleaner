@@ -1,8 +1,8 @@
-name: ${COMPOSE_PROJECT_NAME:-loon-vps-cleaner}
+name: loon-vps-cleaner
 
 services:
   sub-store:
-    image: ${SUBSTORE_IMAGE:-xream/sub-store:latest}
+    image: xream/sub-store:2.44.39
     restart: unless-stopped
     environment:
       SUB_STORE_BACKEND_PREFIX: "1"
@@ -12,8 +12,6 @@ services:
       SUB_STORE_BODY_JSON_LIMIT: "20mb"
     volumes:
       - ./data/sub-store:/opt/app/data
-    networks:
-      core: {}
     security_opt:
       - no-new-privileges:true
     logging:
@@ -23,6 +21,8 @@ services:
 
   registry:
     build: ./registry
+    ports:
+      - "127.0.0.1:8110:8000"
     restart: unless-stopped
     env_file:
       - .env
@@ -31,8 +31,6 @@ services:
       DB_PATH: /data/registry.sqlite3
     volumes:
       - ./data/registry:/data
-    networks:
-      core: {}
     depends_on:
       - sub-store
     security_opt:
@@ -41,7 +39,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  core:
-    internal: false
