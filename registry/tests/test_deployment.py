@@ -9,91 +9,129 @@ def read_yaml(relative: str):
     return yaml.safe_load((ROOT / relative).read_text(encoding="utf-8"))
 
 
-def test_base_compose_does_not_publish_application_ports_or_start_proxy():
+def test_compose_uses_one_loopback_only_deployment():
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
     config = read_yaml("compose.yaml")
+    assert compose.splitlines()[0] == "name: loon-vps-cleaner"
+    assert not any(
+        variable in compose
+        for variable in (
+            "COMPOSE_PROJECT_NAME", "DEPLOYMENT_MODE", "PROXY_TYPE",
+            "PROXY_DOCKER_NETWORK", "REGISTRY_HOST_PORT", "SUBSTORE_IMAGE",
+        )
+    )
+    assert config["name"] == "loon-vps-cleaner"
     assert set(config["services"]) == {"sub-store", "registry"}
-    assert "ports" not in config["services"]["sub-store"]
-    assert "ports" not in config["services"]["registry"]
-    assert "container_name" not in str(config)
-    assert config["name"] == "${COMPOSE_PROJECT_NAME:-loon-vps-cleaner}"
+    registry = config["services"]["registry"]
+    substore = config["services"]["sub-store"]
+    assert registry["ports"] == ["127.0.0.1:8110:8000"]
+    assert "ports" not in substore
+    assert substore["image"] == "xream/sub-store:2.44.39"
+    assert "networks" not in config
+    for service in config["services"].values():
+        assert "networks" not in service
+        assert "container_name" not in service
 
 
-def test_standalone_overlay_is_the_only_mode_binding_public_ingress():
-    config = read_yaml("deploy/compose.standalone.yaml")
-    assert config["services"]["caddy"]["ports"] == ["80:80", "443:443"]
-    assert "web" in config["services"]["registry"]["networks"]
+def test_compose_keeps_data_environment_and_service_policies():
+    services = read_yaml("compose.yaml")["services"]
+    registry = services["registry"]
+    substore = services["sub-store"]
+    assert registry["env_file"] == [".env"]
+    assert registry["volumes"] == ["./data/registry:/data"]
+    assert substore["volumes"] == ["./data/sub-store:/opt/app/data"]
+    assert registry["environment"]["SUBSTORE_API"] == (
+        "http://sub-store:3000${SUBSTORE_SECRET_PATH}"
+    )
+    for service in services.values():
+        assert service["restart"] == "unless-stopped"
+        assert service["security_opt"] == ["no-new-privileges:true"]
+        assert service["logging"]["options"] == {"max-size": "10m", "max-file": "3"}
 
 
-def test_host_proxy_overlay_binds_registry_to_loopback_only():
-    config = read_yaml("deploy/compose.host-proxy.yaml")
-    assert config["services"]["registry"]["ports"] == [
-        "127.0.0.1:${REGISTRY_HOST_PORT:-18765}:8000"
-    ]
-    assert "caddy" not in config["services"]
+def test_old_deployment_files_and_example_variables_are_removed():
+    for relative in (
+        "deploy", "Caddyfile", "caddy-sites", "proxy-snippets",
+        "install.sh", "update.sh", "upgrade.sh",
+    ):
+        assert not (ROOT / relative).exists(), relative
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    for obsolete in ("caddy-sites/", "proxy-snippets/", "compose.override.yaml"):
+        assert obsolete not in ignore
+    for local_data in (".env", "data/", "backups/"):
+        assert local_data in ignore.splitlines()
+    example_lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
+    variables = {
+        line.partition("=")[0]
+        for line in example_lines
+        if line.strip() and not line.lstrip().startswith("#") and "=" in line
+    }
+    assert variables == {
+        "DOMAIN", "PUBLIC_BASE_URL", "ADMIN_USER", "ADMIN_HASH",
+        "SUBSTORE_SECRET_PATH", "SNAPSHOT_KEY", "FINGERPRINT_KEY",
+        "FEED_TOKEN_HK", "FEED_TOKEN_US", "FEED_TOKEN_JP", "FEED_TOKEN_OVERSEAS", "TZ",
+    }
 
 
-def test_docker_proxy_overlay_uses_existing_external_network_and_stable_alias():
-    config = read_yaml("deploy/compose.docker-proxy.yaml")
-    assert config["networks"]["proxy"]["external"] is True
-    assert config["networks"]["proxy"]["name"] == "${PROXY_DOCKER_NETWORK}"
-    assert config["services"]["registry"]["networks"]["proxy"]["aliases"] == [
-        "loon-vps-cleaner-registry"
-    ]
-    assert "ports" not in config["services"]["registry"]
-
-
-def test_installers_support_existing_docker_on_non_debian_linux():
+def test_setup_keeps_existing_docker_and_requires_host_caddy():
     setup = (ROOT / "setup.sh").read_text(encoding="utf-8")
-    bootstrap = (ROOT / "install.sh").read_text(encoding="utf-8")
     assert 'case "$DISTRO_ID" in\n    debian|ubuntu)' in setup
     assert "if ! command -v docker" in setup
     assert "Existing Docker installations are never replaced" in setup
-    assert "intended for Debian 12 only" not in bootstrap
-    assert "Existing Docker installations are never replaced" in setup
+    assert "caddy.service" in setup
+    assert "is-active" in setup
+    assert "host/bootstrap.sh" in setup
+    assert "caddy hash-password" in setup
+    assert "docker run" not in setup
+    assert "find_free_port" not in setup
 
 
-def test_generated_server_configuration_examples_exist():
-    expected = [
-        "proxy-snippets/caddy-host.caddy.example",
-        "proxy-snippets/caddy-docker.caddy.example",
-        "proxy-snippets/nginx-host.locations.example",
-        "proxy-snippets/nginx-docker.locations.example",
-    ]
-    for relative in expected:
-        assert (ROOT / relative).is_file()
-
-
-def test_docs_describe_all_proxy_modes_and_multi_site_isolation():
-    docs = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
-    for phrase in ("Standalone", "Host Proxy", "Docker Proxy", "Debian", "Ubuntu", "独立 Compose project", "127.0.0.1"):
-        assert phrase in docs
-    assert "不会运行 `docker compose down`" in docs
-
-
-def test_backup_preserves_local_deployment_mode_and_proxy_snippets():
-    backup = (ROOT / "backup.sh").read_text(encoding="utf-8")
-    assert "compose.override.yaml" in backup
-    assert "proxy-snippets" in backup
-
-
-def test_update_only_pulls_caddy_when_current_project_has_it():
-    update = (ROOT / "update.sh").read_text(encoding="utf-8")
-    assert "docker compose config --services" in update
-    assert "grep -qx caddy" in update
-
-
-def test_standalone_caddy_is_a_shared_multi_site_ingress():
-    config = read_yaml("deploy/compose.standalone.yaml")
-    caddy = config["services"]["caddy"]
-    assert "host.docker.internal:host-gateway" in caddy["extra_hosts"]
-    assert "./caddy-sites:/etc/caddy/sites:ro" in caddy["volumes"]
-    caddyfile = (ROOT / "Caddyfile").read_text(encoding="utf-8")
-    assert "import /etc/caddy/sites/*.caddy" in caddyfile
+def test_setup_checks_registry_and_validates_host_config_before_reloading():
     setup = (ROOT / "setup.sh").read_text(encoding="utf-8")
-    assert "caddy-sites" in setup
+    start = setup.index("docker compose up -d --build")
+    assert "http://127.0.0.1:8110/api/status" in setup
+    validate = setup.index("caddy validate --config /etc/caddy/Caddyfile")
+    reload = setup.index("systemctl reload caddy")
+    assert start < validate < reload
+    assert "/etc/caddy/sites/loon-vps-cleaner.caddy" in setup
+    assert "reverse_proxy 127.0.0.1:8110" in setup
+    assert "basic_auth" in setup
+
+
+def test_backup_stops_services_and_archives_only_environment_and_data():
     backup = (ROOT / "backup.sh").read_text(encoding="utf-8")
-    assert "caddy-sites" in backup
-    assert "caddy-sites/*.caddy" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+    tar_lines = [line for line in backup.splitlines() if line.lstrip().startswith("tar ")]
+    assert len(tar_lines) == 1
+    assert tar_lines[0].endswith(' .env data/registry data/sub-store')
+    assert 'docker compose stop registry sub-store' in backup
+    assert 'docker compose start sub-store registry' in backup
+    assert 'trap restore EXIT' in backup
+    assert 'chmod 600 "$archive"' in backup
+    for obsolete in ("compose.override.yaml", "proxy-snippets", "caddy-sites"):
+        assert obsolete not in backup
+
+
+def test_deployment_docs_describe_host_caddy_and_legacy_migration():
+    docs = (ROOT / "DEPLOY.md").read_text(encoding="utf-8")
+    for phrase in (
+        "/opt/loon-vps-cleaner",
+        "127.0.0.1:8110",
+        "/etc/caddy/sites/loon-vps-cleaner.caddy",
+        "DEPLOYMENT_MODE=standalone",
+        "COMPOSE_PROJECT_NAME",
+        "host.docker.internal",
+        "data/registry",
+        "data/sub-store",
+    ):
+        assert phrase in docs
+    sections = [
+        line.removeprefix("## ").strip()
+        for line in docs.splitlines()
+        if line.startswith("## ")
+    ]
+    assert sections == ["基本信息", "首次部署", "升级", "备份", "恢复", "下线"]
+    for readme in ("README.md", "README.zh-CN.md"):
+        assert "DEPLOY.md" in (ROOT / readme).read_text(encoding="utf-8")
 
 
 def test_admin_password_minimum_is_ten_characters_without_complexity_rules():
@@ -111,15 +149,6 @@ def test_dashboard_loads_sections_in_parallel_and_limits_page_size():
     app = (ROOT / "registry/app.py").read_text(encoding="utf-8")
     assert '@app.get("/api/status")\ndef status():' in app
     assert '@app.get("/api/nodes")\ndef list_nodes(' in app
-
-
-def test_upgrader_updates_registry_only_and_backs_up_first():
-    upgrade = (ROOT / "upgrade.sh").read_text(encoding="utf-8")
-    assert 'bash "$INSTALL_DIR/backup.sh"' in upgrade
-    assert '"$INSTALL_DIR/registry"' in upgrade
-    assert 'docker compose up -d --no-deps --build registry' in upgrade
-    assert 'docker compose down' not in upgrade
-    assert 'docker system prune' not in upgrade
 
 
 def test_node_list_uses_batched_dom_and_skips_offscreen_paint():
