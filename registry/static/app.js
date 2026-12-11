@@ -131,7 +131,7 @@ async function reloadSources() {
     const item=txt("div","","item"), data=document.createElement("div");
     data.append(txt("h3",s.name,"kr-card-title"));
     data.append(txt("div",`${s.node_count} ${T.count} | ${T.updated}: ${when(s.last_success)} | ${s.enabled?T.enable:T.disable}`,"kr-caption"));
-    if(s.last_error) data.append(txt("div",s.last_error.replace("Subscription fetch/parse failed", "订阅获取或解析失败"),"kr-caption"));
+    if(s.last_error) data.append(txt("div",s.last_error.replace(/^Subscription fetch\/parse failed \(([_\p{ID_Start}]\p{ID_Continue}*)\)$/u, (_,type)=>`订阅获取或解析失败（${type.includes("Timeout") ? "连接超时" : type.includes("Connect") ? "无法连接" : type==="HTTPStatusError" ? "Sub-Store 返回错误状态" : ["ValueError","JSONDecodeError"].includes(type) ? "订阅内容为空或无法识别" : type}）`),"kr-caption"));
     const actions=txt("div","","kr-actions");
     actions.append(mkButton(T.refreshOne,()=>task(async()=>{const r=await request(`/api/sources/${s.id}/sync`,{method:"POST"});toast(`已更新：${r.updated.length}, 失败：${r.failed.length}`, r.failed.length > 0);await reloadAll();})));
     actions.append(mkButton(s.enabled?T.disable:T.enable,()=>task(async()=>{await json("PATCH",`/api/sources/${s.id}`,{enabled:!s.enabled});await reloadAll();})));

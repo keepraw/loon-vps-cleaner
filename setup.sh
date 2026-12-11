@@ -8,14 +8,14 @@ ENV_FILE="$INSTALL_DIR/.env"
 SITE_FILE="/etc/caddy/sites/loon-vps-cleaner.caddy"
 
 say() { printf '\n==> %s\n' "$*"; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 package_installed() {
   command -v dpkg-query >/dev/null 2>&1 && \
     dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'
 }
 
-[ "$(id -u)" -eq 0 ] || die 'Run as root: sudo bash setup.sh'
-systemctl is-active --quiet caddy.service || die 'caddy.service is not active. Run host/bootstrap.sh from keepraw/ops first.'
+[ "$(id -u)" -eq 0 ] || die '请用 root 运行：sudo bash setup.sh'
+systemctl is-active --quiet caddy.service || die 'caddy.service 未运行。请先运行 keepraw/ops 中的 host/bootstrap.sh。'
 
 read_site_env() {
   local key value
@@ -39,14 +39,14 @@ read_site_env() {
     esac
   done < "$ENV_FILE"
   [[ -n "$domain" && -n "$admin_name" && -n "$admin_hash" ]] ||
-    die 'DOMAIN, ADMIN_USER and ADMIN_HASH must all be set in .env. Fill in the missing values, then rerun setup.sh.'
+    die '必须在 .env 中设置 DOMAIN、ADMIN_USER 和 ADMIN_HASH。请补全缺失的值，然后重新运行 setup.sh。'
 }
 
 if [ -e "$ENV_FILE" ]; then
   read_site_env
 fi
 
-[ -r /etc/os-release ] || die 'Cannot identify Linux distribution: /etc/os-release is missing.'
+[ -r /etc/os-release ] || die '无法识别 Linux 发行版：缺少 /etc/os-release。'
 # shellcheck disable=SC1091
 . /etc/os-release
 DISTRO_ID="${ID:-unknown}"
@@ -56,16 +56,16 @@ DISTRO_CODENAME="${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}"
 install_docker_engine() {
   case "$DISTRO_ID" in
     debian|ubuntu) ;;
-    *) die "Docker is missing. Automatic installation supports Debian/Ubuntu only; install Docker Engine + Compose V2 for $DISTRO_ID manually, then rerun setup.sh. Existing Docker installations are never replaced." ;;
+    *) die "未安装 Docker。自动安装仅支持 Debian 和 Ubuntu；请为 $DISTRO_ID 手动安装 Docker Engine + Compose V2，然后重新运行 setup.sh。不会替换已有的 Docker 安装。" ;;
   esac
-  command -v apt-get >/dev/null 2>&1 || die 'apt-get is unavailable; install Docker Engine + Compose V2 manually.'
-  [ -n "$DISTRO_CODENAME" ] || die "Cannot determine $DISTRO_ID release codename; refusing to guess a Docker APT suite."
+  command -v apt-get >/dev/null 2>&1 || die 'apt-get 不可用；请手动安装 Docker Engine + Compose V2。'
+  [ -n "$DISTRO_CODENAME" ] || die "无法确定 $DISTRO_ID 的发行版代号，不会猜测 Docker APT 软件源该使用哪个代号。"
   for pkg in docker.io docker-ce docker-ce-cli podman podman-docker moby-engine moby-cli containerd containerd.io runc docker-doc docker-compose; do
     if package_installed "$pkg"; then
-      die "Package $pkg is already installed but the Docker CLI is missing. I will not replace or remove an existing container runtime. Repair that installation manually, then rerun."
+      die "已安装 $pkg 软件包，但找不到 Docker 命令行工具。不会替换或移除已有的容器运行时。请手动修复后重新运行。"
     fi
   done
-  say "Installing Docker Engine from Docker's official $DISTRO_ID repository ($DISTRO_CODENAME)"
+  say "正在从 Docker 官方的 $DISTRO_ID 软件源（$DISTRO_CODENAME）安装 Docker Engine"
   apt-get update
   apt-get install -y ca-certificates curl python3
   install -m 0755 -d /etc/apt/keyrings
@@ -90,21 +90,21 @@ DOCKER_SOURCES
   fi
   apt-get update
   apt-cache policy docker-ce | grep -q 'Candidate: (none)' && \
-    die "Docker does not publish a package for $DISTRO_ID/$DISTRO_CODENAME/$arch through the configured repository. Install a supported Docker Engine manually."
+    die "Docker 在当前配置的软件源中没有为 $DISTRO_ID/$DISTRO_CODENAME/$arch 提供软件包。请手动安装受支持的 Docker Engine。"
   apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
   systemctl enable --now docker
 }
 
 if ! command -v docker >/dev/null 2>&1; then
-  say "Docker CLI is not installed ($DISTRO_ID $DISTRO_VERSION)."
-  printf 'The installer can add Docker official APT packages on Debian/Ubuntu. It will not remove existing container runtimes.\n'
-  read -r -p 'Install Docker Engine + Compose V2 now? [y/N] ' consent
-  [[ "${consent:-}" =~ ^[Yy]$ ]] || die 'Install Docker manually, then rerun setup.sh.'
+  say "未安装 Docker 命令行工具（$DISTRO_ID $DISTRO_VERSION）。"
+  printf '安装脚本可以在 Debian 和 Ubuntu 上添加 Docker 官方 APT 软件包。不会移除已有的容器运行时。\n'
+  read -r -p '现在安装 Docker Engine + Compose V2 吗？ [y/N] ' consent
+  [[ "${consent:-}" =~ ^[Yy]$ ]] || die '请手动安装 Docker，然后重新运行 setup.sh。'
   install_docker_engine
 fi
 
 if ! docker compose version >/dev/null 2>&1; then
-  say 'Docker Compose V2 plugin is missing.'
+  say '缺少 Docker Compose V2 插件。'
   if command -v apt-get >/dev/null 2>&1; then
     compose_pkg=''
     if apt-cache show docker-compose-plugin >/dev/null 2>&1; then
@@ -113,46 +113,46 @@ if ! docker compose version >/dev/null 2>&1; then
       compose_pkg='docker-compose-v2'
     fi
     if [ -n "$compose_pkg" ]; then
-      read -r -p "Install only the $compose_pkg package (without replacing Docker Engine)? [y/N] " consent
+      read -r -p "是否只安装 $compose_pkg 软件包（不替换 Docker Engine）？ [y/N] " consent
       if [[ "${consent:-}" =~ ^[Yy]$ ]]; then
         apt-get install -y "$compose_pkg"
       fi
     fi
   fi
 fi
-docker compose version >/dev/null 2>&1 || die 'Docker Compose V2 is required. Install the Compose plugin matching your existing Docker Engine, then rerun setup.sh.'
+docker compose version >/dev/null 2>&1 || die '需要 Docker Compose V2。请安装与现有 Docker Engine 匹配的 Compose 插件，然后重新运行 setup.sh。'
 if ! docker info >/dev/null 2>&1; then
   if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files docker.service >/dev/null 2>&1; then
-    read -r -p 'Docker daemon is not responding. Try starting the existing docker.service? [y/N] ' consent
+    read -r -p 'Docker 守护进程没有响应。是否尝试启动现有的 docker.service？ [y/N] ' consent
     if [[ "${consent:-}" =~ ^[Yy]$ ]]; then
       systemctl start docker
     fi
   fi
 fi
-docker info >/dev/null 2>&1 || die 'Docker daemon is unavailable. Check your existing Docker service/context; no containers or packages were changed.'
+docker info >/dev/null 2>&1 || die 'Docker 守护进程不可用。请检查现有的 Docker 服务和上下文；没有改动任何容器或软件包。'
 if ! command -v python3 >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update && apt-get install -y python3
   else
-    die 'Python 3 is required for generating secrets. Install python3 and rerun.'
+    die '生成密钥需要 Python 3。请安装 python3 后重新运行。'
   fi
 fi
 
 if [ ! -e "$ENV_FILE" ]; then
-  read -r -p 'Domain (e.g. cleaner.example.com): ' domain
-  [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}$ ]] || die 'Invalid domain.'
-  read -r -p 'Admin username [admin]: ' admin_name
+  read -r -p '域名（例如 cleaner.example.com）：' domain
+  [[ "$domain" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*\.[A-Za-z]{2,}$ ]] || die '域名无效。'
+  read -r -p '管理员用户名 [admin]：' admin_name
   admin_name="${admin_name:-admin}"
-  [[ "$admin_name" =~ ^[a-zA-Z0-9_-]{3,40}$ ]] || die 'Admin username must use 3-40 letters, digits, underscores or hyphens.'
-  read -r -s -p 'Admin password (at least 10 characters): ' admin_password
+  [[ "$admin_name" =~ ^[a-zA-Z0-9_-]{3,40}$ ]] || die '管理员用户名须为 3 到 40 个字符，只能包含字母、数字、下划线或连字符。'
+  read -r -s -p '管理员密码（至少 10 位）：' admin_password
   printf '\n'
-  [ "${#admin_password}" -ge 10 ] || die 'Password too short; use at least 10 characters.'
-  read -r -s -p 'Confirm admin password: ' admin_confirm
+  [ "${#admin_password}" -ge 10 ] || die '密码太短，至少 10 位。'
+  read -r -s -p '再次输入管理员密码：' admin_confirm
   printf '\n'
-  [ "$admin_password" = "$admin_confirm" ] || die 'Passwords differ.'
+  [ "$admin_password" = "$admin_confirm" ] || die '两次输入的密码不一致。'
 
   admin_hash="$(printf '%s\n' "$admin_password" | caddy hash-password --algorithm bcrypt)"
-  [ -n "$admin_hash" ] || die 'Could not generate Caddy bcrypt password hash.'
+  [ -n "$admin_hash" ] || die '无法生成 Caddy 的 bcrypt 密码哈希。'
   unset admin_password admin_confirm
 
   secret_path="/$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')"
@@ -225,7 +225,7 @@ CADDY
 }
 
 docker compose up -d --build
-wait_for_registry || die 'Registry did not become ready at http://127.0.0.1:8110/api/status.'
+wait_for_registry || die 'Registry 未就绪：http://127.0.0.1:8110/api/status。'
 
 site_stage="$(mktemp -d "${SITE_FILE%/*}/.loon-vps-cleaner.XXXXXX")"
 trap 'rm -rf -- "$site_stage"' EXIT
@@ -243,7 +243,7 @@ if ! caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
   else
     rm -f -- "$SITE_FILE"
   fi
-  die 'Caddy validation failed. The previous site configuration has been restored.'
+  die 'Caddy 配置验证失败。已恢复原来的站点配置。'
 fi
 systemctl reload caddy
-say "Loon VPS Cleaner is ready: https://$domain/manager/"
+say "Loon VPS Cleaner 已就绪：https://$domain/manager/"

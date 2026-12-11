@@ -98,7 +98,7 @@ git var GIT_COMMITTER_IDENT
 
 ### 本项目的特殊约定
 
-两份 README 保留各自已有的功能与使用教程，部署只链接到 `DEPLOY.md`。
+README.md 保留已有的功能与使用教程，部署只链接到 `DEPLOY.md`。
 
 ## 界面设计规范
 
