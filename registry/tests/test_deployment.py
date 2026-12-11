@@ -77,7 +77,7 @@ def test_setup_keeps_existing_docker_and_requires_host_caddy():
     setup = (ROOT / "setup.sh").read_text(encoding="utf-8")
     assert 'case "$DISTRO_ID" in\n    debian|ubuntu)' in setup
     assert "if ! command -v docker" in setup
-    assert "Existing Docker installations are never replaced" in setup
+    assert "不会替换已有的 Docker 安装" in setup
     assert "caddy.service" in setup
     assert "is-active" in setup
     assert "host/bootstrap.sh" in setup
@@ -130,13 +130,12 @@ def test_deployment_docs_describe_host_caddy_and_legacy_migration():
         if line.startswith("## ")
     ]
     assert sections == ["基本信息", "首次部署", "升级", "备份", "恢复", "下线"]
-    for readme in ("README.md", "README.zh-CN.md"):
-        assert "DEPLOY.md" in (ROOT / readme).read_text(encoding="utf-8")
+    assert "DEPLOY.md" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_admin_password_minimum_is_ten_characters_without_complexity_rules():
     setup = (ROOT / "setup.sh").read_text(encoding="utf-8")
-    assert "Admin password (at least 10 characters)" in setup
+    assert "管理员密码（至少 10 位）" in setup
     assert '[ "${#admin_password}" -ge 10 ]' in setup
     assert "at least 16 characters" not in setup
     assert "must include uppercase" not in setup.lower()
