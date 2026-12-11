@@ -104,7 +104,7 @@ $("theme-toggle").addEventListener("click", () => {
 async function reloadStatus() {
   const stat = await request("/api/status");
   $("stats").replaceChildren();
-  const entries = [[T.sources,stat.sources],[T.nodes,stat.nodes],[T.excluded,stat.excluded],[T.reviewing,stat.review]];
+  const entries = [[T.source,stat.sources],[T.count,stat.nodes],[T.excluded,stat.excluded],[T.reviewing,stat.review]];
   for(const [label,value] of entries) {
     const div=document.createElement("div"); div.className="metric";
     div.append(txt("strong",String(value)),txt("span",label,"kr-caption")); $("stats").append(div);
@@ -136,8 +136,8 @@ async function reloadSources() {
     actions.append(mkButton(T.refreshOne,()=>task(async()=>{const r=await request(`/api/sources/${s.id}/sync`,{method:"POST"});toast(`已更新：${r.updated.length}, 失败：${r.failed.length}`, r.failed.length > 0);await reloadAll();})));
     actions.append(mkButton(s.enabled?T.disable:T.enable,()=>task(async()=>{await json("PATCH",`/api/sources/${s.id}`,{enabled:!s.enabled});await reloadAll();})));
     actions.append(mkButton(T.edit,()=>task(async()=>{
-      const newName=prompt("Source name",s.name); if(newName===null||!newName.trim()) return;
-      const newUrl=prompt("New HTTPS URL (leave blank to keep current)",""); if(newUrl===null)return;
+      const newName=prompt("机场名称",s.name); if(newName===null||!newName.trim()) return;
+      const newUrl=prompt("新的 HTTPS 订阅链接（留空则不修改）",""); if(newUrl===null)return;
       const payload={name:newName.trim()}; if(newUrl.trim())payload.url=newUrl.trim();
       await json("PATCH",`/api/sources/${s.id}`,payload);await reloadAll();
     })));
@@ -185,7 +185,7 @@ async function reloadNodes() {
     else actions.append(mkButton(T.restore,()=>changeNode(n,{status:"auto"})));
     if(n.status!=="keep") actions.append(mkButton(T.keep,()=>changeNode(n,{status:"keep"})));
     actions.append(mkButton(T.display,async()=>{
-      const value=prompt("Stable display name (blank resets)",n.manual_alias||n.first_name);
+      const value=prompt("固定显示名称（留空则恢复默认）",n.manual_alias||n.first_name);
       if(value!==null) await changeNode(n,{manual_alias:value});
     }));
     const sel=document.createElement("select");
@@ -219,7 +219,7 @@ async function reloadRules(){
     const item=txt("div","","item"),data=document.createElement("div"),actions=txt("div","","kr-actions");
     const source=allSources.find(s=>s.id===r.source_id)?.name||T.all;
     data.append(txt("h3",r.pattern,"kr-card-title kr-mono"),txt("div",`${T.source}: ${source}`,"kr-caption"));
-    actions.append(mkButton(T.exclude,()=>task(async()=>{await request(`/api/rules/${r.id}`,{method:"DELETE"});await reloadAll();}),"danger"));
+    actions.append(mkButton("删除",()=>task(async()=>{await request(`/api/rules/${r.id}`,{method:"DELETE"});await reloadAll();}),"danger"));
     item.append(data,actions);$("rules").append(item);
   }
   if(!rules.length)$("rules").append(txt("p",T.empty,"kr-empty"));
