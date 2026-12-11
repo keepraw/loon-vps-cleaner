@@ -5,58 +5,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
   <title>Loon VPS Cleaner</title>
+  <link rel="stylesheet" href="/static/keepraw/design-system/theme.css" />
+  <link rel="stylesheet" href="/static/keepraw/design-system/components.css" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
-<body>
-  <header><h1>Loon VPS Cleaner</h1><p id="tagline">Multi-source subscription cleaner / one Loon feed / four manual groups</p></header>
+<body class="kr-ui">
+  <header><div class="masthead">
+    <div class="brand"><img class="light-logo" src="/static/keepraw/logo/svg/keepraw-lockup-light.svg" alt="Keepraw" height="24"><img class="dark-logo" src="/static/keepraw/logo/svg/keepraw-lockup-dark.svg" alt="Keepraw" height="24"><h1 class="kr-page-title">Loon VPS Cleaner</h1></div>
+    <button class="kr-button" id="theme-toggle">切换深色主题</button>
+    <p class="kr-caption" id="tagline">多机场订阅 / 永久排除 / 一个订阅、四个手动策略组</p>
+  </div></header>
   <main>
     <section class="panel">
-      <div class="heading"><h2 id="stats-heading">Overview</h2><button id="sync-all" class="primary">Refresh all airports</button></div>
-      <div id="stats" class="metrics">Loading...</div>
-      <p id="notice" class="hint">Daily refresh 05:00 Asia/Shanghai. Nothing will be tested or automatically sorted.</p>
+      <div class="heading"><h2 class="kr-section-heading" id="stats-heading">总览</h2><button class="kr-button" id="sync-all" data-variant="primary">刷新全部机场</button></div>
+      <div id="stats" class="metrics"><span class="kr-loading" role="status">正在加载</span></div>
+      <p id="notice" class="kr-caption">每天北京时间 05:00 刷新；不自动测速、不延迟排序。</p>
     </section>
 
     <section class="panel">
-      <h2 id="feeds-heading">Loon feeds</h2>
-      <div id="feeds" class="feed-list">Loading...</div>
-      <p id="feeds-note" class="hint">Add this single subscription once. Loon uses three small name filters to create HK / US / JP groups; Overseas contains every accepted node.</p>
+      <h2 class="kr-section-heading" id="feeds-heading">Loon 订阅出口</h2>
+      <div id="feeds" class="feed-list"><span class="kr-loading" role="status">正在加载</span></div>
+      <p id="feeds-note" class="kr-caption">只需将这一个订阅地址添加到 Loon 一次。VPS 会给节点名加上 HK - / US - / JP - 前缀，Loon 用三个轻量筛选器建立地区策略组；海外策略组包含全部节点。</p>
     </section>
 
     <section class="panel">
-      <h2 id="sources-heading">Airports</h2>
+      <h2 class="kr-section-heading" id="sources-heading">机场订阅源</h2>
       <form id="source-add" class="form-row">
-        <label id="source-name-label">Source name <input id="source-name" required maxlength="80" placeholder="Airport A" /></label>
-        <label id="source-url-label">Subscription HTTPS URL <input id="source-url" type="url" required placeholder="https://..." /></label>
-        <label id="source-ua-label">User-Agent (optional) <input id="source-ua" placeholder="clash.meta/v1.19.23" /></label>
-        <button id="source-add-button" type="submit">Add & refresh</button>
+        <label class="kr-field" id="source-name-label"><span class="kr-label">机场名称</span> <input class="kr-input" id="source-name" required maxlength="80" placeholder="机场 A" /></label>
+        <label class="kr-field" id="source-url-label"><span class="kr-label">订阅 HTTPS 链接</span> <input class="kr-input" id="source-url" type="url" required placeholder="https://..." /></label>
+        <label class="kr-field" id="source-ua-label"><span class="kr-label">客户端标识（可选）</span> <input class="kr-input" id="source-ua" placeholder="clash.meta/v1.19.23" /></label>
+        <button class="kr-button" id="source-add-button" data-variant="primary" type="submit">添加并刷新</button>
       </form>
-      <div id="sources">Loading...</div>
+      <div id="sources"><span class="kr-loading" role="status">正在加载</span></div>
     </section>
 
     <section class="panel">
-      <div class="heading"><h2 id="nodes-heading">Nodes</h2><button id="nodes-reload">Reload list</button></div>
+      <div class="heading"><h2 class="kr-section-heading" id="nodes-heading">节点管理</h2><button class="kr-button" id="nodes-reload">重新加载</button></div>
       <div class="form-row filterrow">
-        <label id="filter-search-label">Search <input id="node-q" placeholder="Name or server" /></label>
-        <label id="filter-source-label">Airport <select id="node-source"><option value="">All</option></select></label>
-        <label id="filter-status-label">Decision <select id="node-status"><option value="">All</option><option value="auto">Auto</option><option value="keep">Keep</option><option value="exclude">Excluded</option><option value="review">Review</option></select></label>
-        <button id="filter-apply">Filter</button>
+        <label class="kr-field" id="filter-search-label"><span class="kr-label">搜索</span> <input class="kr-input" id="node-q" placeholder="名称或服务器" /></label>
+        <label class="kr-field" id="filter-source-label"><span class="kr-label">机场</span> <select class="kr-select" id="node-source"><option value="">全部</option></select></label>
+        <label class="kr-field" id="filter-status-label"><span class="kr-label">标记</span> <select class="kr-select" id="node-status"><option value="">全部</option><option value="auto">自动</option><option value="keep">保留</option><option value="exclude">已排除</option><option value="review">待复核</option></select></label>
+        <button class="kr-button" id="filter-apply">筛选</button>
       </div>
-      <div class="toolbar"><span id="nodes-info"></span><button id="batch-exclude">Exclude selected</button><button id="batch-keep">Restore selected</button></div>
-      <div id="nodes">Loading...</div>
-      <div class="pager"><button id="page-prev">Previous</button><span id="page-info"></span><button id="page-next">Next</button></div>
+      <div class="toolbar kr-actions"><span id="nodes-info"></span><button class="kr-button" id="batch-exclude">批量排除</button><button class="kr-button" id="batch-keep">批量恢复</button></div>
+      <div id="nodes"><span class="kr-loading" role="status">正在加载</span></div>
+      <nav class="kr-pagination" aria-label="节点分页"><span id="page-info"></span><div class="kr-actions"><button data-size="compact" class="kr-button" id="page-prev">上一页</button><button data-size="compact" class="kr-button" id="page-next">下一页</button></div></nav>
     </section>
 
     <section class="panel">
-      <h2 id="rules-heading">Persistent exclusion patterns</h2>
-      <p id="rules-note" class="hint">Example: block every name containing Traffic or 0.1x from one airport. Explicit Keep decisions override these patterns.</p>
+      <h2 class="kr-section-heading" id="rules-heading">持久排除正则</h2>
+      <p id="rules-note" class="kr-caption">输入正则表达式后，每次刷新都会自动过滤匹配节点。人工保留的节点优先级更高。</p>
       <form id="rule-add" class="form-row">
-        <label id="rule-pattern-label">Regex <input id="rule-pattern" required placeholder="(?i)(expire|traffic)" /></label>
-        <label id="rule-source-label">Scope <select id="rule-source"><option value="">All airports</option></select></label>
-        <button id="rule-add-button" type="submit">Add rule</button>
+        <label class="kr-field" id="rule-pattern-label"><span class="kr-label">正则</span> <input class="kr-input kr-mono" id="rule-pattern" required placeholder="(?i)(expire|traffic)" /></label>
+        <label class="kr-field" id="rule-source-label"><span class="kr-label">作用范围</span> <select class="kr-select" id="rule-source"><option value="">全部机场</option></select></label>
+        <button class="kr-button" id="rule-add-button" data-variant="primary" type="submit">新增规则</button>
       </form>
       <div id="rules"></div>
     </section>
-    <div id="toast" role="status" aria-live="polite"></div>
+    <div id="toast" class="kr-alert" hidden role="status" aria-live="polite"></div>
   </main>
   <script src="/static/app.js" defer></script>
 </body>

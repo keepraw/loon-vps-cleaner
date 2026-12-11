@@ -17,6 +17,32 @@ const T = {
   status_exclude:"\u624b\u52a8\u6392\u9664", status_review:"\u5f85\u786e\u8ba4",
   errorHint:"\u8bf7\u67e5\u770b\u670d\u52a1\u7aef\u65e5\u5fd7\u6216\u7a0d\u540e\u91cd\u8bd5"
 };
+const messages = {
+  "matched_existing_name_and_endpoint": "名称和服务器地址与已有节点一致",
+  "possibly_replaced_excluded_node": "可能替换了已排除的节点",
+  "A refresh/publish task is already running": "已有刷新或发布任务正在运行",
+  "Publishing failed; last published feeds were preserved": "发布失败，已保留上次发布的订阅",
+  "A public HTTPS subscription URL is required": "请输入公开的 HTTPS 订阅链接",
+  "Local/private subscription hosts are not allowed": "订阅地址不能使用本地或内网主机",
+  "Private, loopback and reserved IPs are not allowed": "订阅地址不能使用内网、回环或保留的 IP 地址",
+  "Subscription URL is too long": "订阅链接过长",
+  "URL fragments are not supported; use a plain HTTPS link": "请使用不含片段标识的 HTTPS 链接",
+  "Cannot register subscription in Sub-Store": "无法在 Sub-Store 注册订阅",
+  "Source not found": "找不到机场",
+  "Cannot update Sub-Store subscription": "无法更新 Sub-Store 订阅",
+  "Source updated, but publishing failed; previous feeds remain": "机场已更新，发布失败，已保留上次订阅",
+  "Invalid node status": "节点状态无效",
+  "Invalid region": "地区无效",
+  "Node not found": "找不到节点",
+  "Decision saved, publishing failed; old feeds remain": "节点标记已保存，发布失败，已保留上次订阅",
+  "Invalid regular expression": "正则表达式无效",
+  "Invalid source": "机场无效",
+  "Rule saved, publishing failed": "规则已保存，发布失败",
+  "Rule deleted, publishing failed": "规则已删除，发布失败",
+  "Invalid status": "状态无效",
+  "Invalid source/node identifier": "机场或节点标识无效",
+  "Batch changes saved, publishing failed": "批量更改已保存，发布失败"
+};
 let currentPage = 1;
 let pageCount = 0;
 let allSources = [];
@@ -30,17 +56,19 @@ function txt(tag, text, cls = "") {
   if (cls) node.className = cls;
   return node;
 }
-function mkButton(label, handler, cls="") {
-  const b = txt("button", label, cls);
+function mkButton(label, handler, variant="") {
+  const b = txt("button", label, "kr-button");
+  b.dataset.size = "compact";
+  if (variant) b.dataset.variant = variant;
   b.type = "button";
   b.addEventListener("click", handler);
   return b;
 }
-function when(ts) { return ts ? new Date(ts*1000).toLocaleString() : "--"; }
+function when(ts) { return ts ? new Date(ts*1000).toLocaleString("sv-SE", {hour12:false}) : "--"; }
 function toast(message, error=false) {
-  const b = $("toast"); b.textContent = message; b.className = "show" + (error?" error":"");
+  const b = $("toast"); b.textContent = message; b.dataset.tone = error ? "error" : "success"; b.hidden = false;
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => b.className = "", 4800);
+  window._toastTimer = setTimeout(() => b.hidden = true, 4800);
 }
 async function request(path, options={}) {
   const response = await fetch(path, {credentials:"same-origin", cache:"no-store", ...options});
@@ -48,7 +76,7 @@ async function request(path, options={}) {
   try { body = await response.json(); } catch { body = null; }
   if (!response.ok) {
     const detail = typeof body?.detail === "string" ? body.detail : (body?.detail?.message || `HTTP ${response.status}`);
-    throw new Error(detail);
+    throw new Error(messages[detail] || detail);
   }
   return body;
 }
@@ -59,42 +87,40 @@ async function task(fn) {
   try { await fn(); } catch(e) { toast(`${T.failed}: ${e.message}`, true); }
   finally { busy=false; document.querySelectorAll("button").forEach(b => b.disabled=false); }
 }
-function localize() {
-  const m = {"stats-heading":T.stats,"sync-all":T.refresh,"feeds-heading":T.feeds,
-    "sources-heading":T.sources,"nodes-heading":T.nodes,"rules-heading":T.rules,
-    "source-add-button":T.add,"nodes-reload":T.reload,"filter-apply":T.filter,
-    "batch-exclude":T.batchExclude,"batch-keep":T.batchKeep,"page-prev":T.prev,
-    "page-next":T.next,"rule-add-button":T.addRule};
-  for(const [id,label] of Object.entries(m)) $(id).textContent=label;
-  $("tagline").textContent="\u591a\u673a\u573a\u8ba2\u9605 / \u6c38\u4e45\u6392\u9664 / \u4e00\u4e2a\u8ba2\u9605\u3001\u56db\u4e2a\u624b\u52a8\u7b56\u7565\u7ec4";
-  $("notice").textContent="\u6bcf\u5929\u5317\u4eac\u65f6\u95f4 05:00 \u5237\u65b0\uff1b\u4e0d\u81ea\u52a8\u6d4b\u901f\u3001\u4e0d\u5ef6\u8fdf\u6392\u5e8f\u3002";
-  $("feeds-note").textContent="\u53ea\u9700\u5c06\u8fd9\u4e00\u4e2a\u8ba2\u9605\u5730\u5740\u6dfb\u52a0\u5230 Loon \u4e00\u6b21\u3002VPS \u4f1a\u7ed9\u8282\u70b9\u540d\u52a0\u4e0a HK - / US - / JP - \u524d\u7f00\uff0cLoon \u7528\u4e09\u4e2a\u8f7b\u91cf\u7b5b\u9009\u5668\u5efa\u7acb\u5730\u533a\u7b56\u7565\u7ec4\uff1b\u6d77\u5916\u7b56\u7565\u7ec4\u5305\u542b\u5168\u90e8\u8282\u70b9\u3002";
-  $("rules-note").textContent="\u8f93\u5165\u6b63\u5219\u8868\u8fbe\u5f0f\u540e\uff0c\u6bcf\u6b21\u5237\u65b0\u90fd\u4f1a\u81ea\u52a8\u8fc7\u6ee4\u5339\u914d\u8282\u70b9\u3002\u4eba\u5de5\u4fdd\u7559\u7684\u8282\u70b9\u4f18\u5148\u7ea7\u66f4\u9ad8\u3002";
-  const labels={"source-name-label":"\u673a\u573a\u540d\u79f0 ","source-url-label":"\u8ba2\u9605 HTTPS \u94fe\u63a5 ",
-    "source-ua-label":"User-Agent\uff08\u53ef\u9009\uff09 ","filter-search-label":"\u641c\u7d22 ",
-    "filter-source-label":"\u673a\u573a ","filter-status-label":"\u6807\u8bb0 ",
-    "rule-pattern-label":"\u6b63\u5219 ","rule-source-label":"\u4f5c\u7528\u8303\u56f4 "};
-  for(const [id,text] of Object.entries(labels)) $(id).firstChild.nodeValue = text;
-  $("source-name").placeholder="\u673a\u573a A";
-  $("node-q").placeholder="\u540d\u79f0\u6216\u670d\u52a1\u5668";
-  for(const s of ["node-source","node-status","rule-source"]) $(s).options[0].textContent=T.all;
+const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme-toggle").textContent = theme === "dark" ? "切换浅色主题" : "切换深色主题";
 }
+applyTheme(localStorage.getItem("theme") || (systemTheme.matches ? "dark" : "light"));
+systemTheme.addEventListener("change", event => {
+  if (!localStorage.getItem("theme")) applyTheme(event.matches ? "dark" : "light");
+});
+$("theme-toggle").addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("theme", theme);
+  applyTheme(theme);
+});
 async function reloadStatus() {
   const stat = await request("/api/status");
   $("stats").replaceChildren();
   const entries = [[T.sources,stat.sources],[T.nodes,stat.nodes],[T.excluded,stat.excluded],[T.reviewing,stat.review]];
   for(const [label,value] of entries) {
     const div=document.createElement("div"); div.className="metric";
-    div.append(txt("strong",String(value)),txt("span",label)); $("stats").append(div);
+    div.append(txt("strong",String(value)),txt("span",label,"kr-caption")); $("stats").append(div);
   }
 }
 async function reloadFeeds() {
   const feeds = await request("/api/feeds");
   $("feeds").replaceChildren();
   const info=feeds.all, wrap=txt("div","","feed"), data=document.createElement("div");
-  data.append(txt("div",`${T.allFeed} : ${info.count} ${T.count}`,"name"),
-    txt("div",`${T.updated}: ${when(info.published_at)}`,"subtext"));
-  if(info.warning) data.append(txt("div",`${T.warning}: ${info.warning}`,"subtext"));
+  data.append(txt("h3",`${T.allFeed}：${info.count} ${T.count}`,"kr-card-title"),
+    txt("div",`${T.updated}: ${when(info.published_at)}`,"kr-caption"));
+  if (info.warning) {
+    const warning = info.warning === "Not published yet" ? "尚未发布订阅" :
+      info.warning.replace(/^Sub-Store omitted (\d+) unsupported\/invalid nodes$/, "Sub-Store 已跳过 $1 个不支持或无效的节点");
+    data.append(txt("div", `${T.warning}：${warning}`, "kr-caption"));
+  }
   const copy=mkButton(T.copy,async()=>{try{await navigator.clipboard.writeText(info.url);toast(T.saved);}catch(e){toast(e.message,true);}});
   wrap.append(data,copy); $("feeds").append(wrap);
 }
@@ -103,11 +129,11 @@ async function reloadSources() {
   $("sources").replaceChildren();
   for(const s of allSources) {
     const item=txt("div","","item"), data=document.createElement("div");
-    data.append(txt("h3",s.name));
-    data.append(txt("div",`${s.node_count} ${T.count} | ${T.updated}: ${when(s.last_success)} | ${s.enabled?T.enable:T.disable}`,"subtext"));
-    if(s.last_error) data.append(txt("div",s.last_error,"subtext"));
-    const actions=txt("div","","actions");
-    actions.append(mkButton(T.refreshOne,()=>task(async()=>{const r=await request(`/api/sources/${s.id}/sync`,{method:"POST"});toast(`Updated: ${r.updated.length}, failed: ${r.failed.length}`);await reloadAll();})));
+    data.append(txt("h3",s.name,"kr-card-title"));
+    data.append(txt("div",`${s.node_count} ${T.count} | ${T.updated}: ${when(s.last_success)} | ${s.enabled?T.enable:T.disable}`,"kr-caption"));
+    if(s.last_error) data.append(txt("div",s.last_error.replace("Subscription fetch/parse failed", "订阅获取或解析失败"),"kr-caption"));
+    const actions=txt("div","","kr-actions");
+    actions.append(mkButton(T.refreshOne,()=>task(async()=>{const r=await request(`/api/sources/${s.id}/sync`,{method:"POST"});toast(`已更新：${r.updated.length}, 失败：${r.failed.length}`, r.failed.length > 0);await reloadAll();})));
     actions.append(mkButton(s.enabled?T.disable:T.enable,()=>task(async()=>{await json("PATCH",`/api/sources/${s.id}`,{enabled:!s.enabled});await reloadAll();})));
     actions.append(mkButton(T.edit,()=>task(async()=>{
       const newName=prompt("Source name",s.name); if(newName===null||!newName.trim()) return;
@@ -117,7 +143,7 @@ async function reloadSources() {
     })));
     item.append(data,actions);$("sources").append(item);
   }
-  if(!allSources.length) $("sources").append(txt("p",T.empty,"empty"));
+  if(!allSources.length) $("sources").append(txt("p",T.empty,"kr-empty"));
   for(const id of ["node-source","rule-source"]) {
     const sel=$(id), old=sel.value; sel.replaceChildren();
     sel.append(new Option(T.all,"")); for(const s of allSources)sel.append(new Option(s.name,s.id));
@@ -138,19 +164,23 @@ async function reloadNodes() {
   const fragment = document.createDocumentFragment();
   $("nodes-info").textContent=`${res.total} ${T.count}`;
   $("page-info").textContent=`${currentPage} / ${Math.max(1,pageCount)}`;
-  if(!res.nodes.length) $("nodes").append(txt("p",T.empty,"empty"));
+  if(!res.nodes.length) $("nodes").append(txt("p",T.empty,"kr-empty"));
   for(const n of res.nodes){
     const id=n.source_id+":"+n.fingerprint;
     const item=txt("div","","item"), data=document.createElement("div"),title=txt("div","","nodehead");
-    const ck=document.createElement("input"); ck.type="checkbox";ck.checked=selected.has(id);
+    const ck=document.createElement("input"); ck.type="checkbox"; ck.setAttribute("aria-label",`选择 ${n.manual_alias||n.first_name}`);ck.checked=selected.has(id);
     ck.addEventListener("change",()=>{if(ck.checked)selected.set(id,{source_id:n.source_id,fingerprint:n.fingerprint});else selected.delete(id);});
-    title.append(ck,txt("h3",n.manual_alias||n.first_name));
+    title.append(ck,txt("h3",n.manual_alias||n.first_name,"kr-card-title"));
     const effective = n.effective_reason ? (n.effective_reason==="needs_review"?"review":"exclude") : n.status;
-    title.append(txt("span",T["status_"+effective]||effective,"tag "+effective));
-    data.append(title,txt("div",`${n.source_name} | ${n.protocol} | ${n.server}:${n.port} | ${T.region}: ${T[n.effective_region]}`,"subtext"));
-    if(n.last_name!==n.first_name) data.append(txt("div",`Upstream: ${n.last_name}`,"subtext"));
-    if(n.review_reason) data.append(txt("div",`Review: ${n.review_reason}`,"subtext"));
-    const actions=txt("div","","actions");
+    const badge = txt("span", T["status_"+effective], "kr-badge");
+    badge.dataset.tone = {auto:"info", keep:"success", exclude:"error", review:"pending"}[effective];
+    title.append(badge);
+    const detail = txt("div", "", "kr-caption");
+    detail.append(n.source_name+" | "+n.protocol+" | ", txt("span", n.server+":"+n.port, "kr-mono"), " | "+T.region+": "+T[n.effective_region]);
+    data.append(title, detail);
+    if(n.last_name!==n.first_name) data.append(txt("div",`上游名称：${n.last_name}`,"kr-caption"));
+    if(n.review_reason) data.append(txt("div",`复核原因：${messages[n.review_reason] || n.review_reason}`,"kr-caption"));
+    const actions=txt("div","","kr-actions");
     if(n.status!=="exclude") actions.append(mkButton(T.exclude,()=>changeNode(n,{status:"exclude"}),"danger"));
     else actions.append(mkButton(T.restore,()=>changeNode(n,{status:"auto"})));
     if(n.status!=="keep") actions.append(mkButton(T.keep,()=>changeNode(n,{status:"keep"})));
@@ -159,12 +189,13 @@ async function reloadNodes() {
       if(value!==null) await changeNode(n,{manual_alias:value});
     }));
     const sel=document.createElement("select");
-    const opts=[["auto","Auto"],["hk",T.hk],["us",T.us],["jp",T.jp],["overseas",T.overseas]];
+    sel.className = "kr-select"; sel.dataset.size = "compact"; sel.setAttribute("aria-label", T.region);
+    const opts=[["auto",T.status_auto],["hk",T.hk],["us",T.us],["jp",T.jp],["overseas",T.overseas]];
     for(const [v,text] of opts)sel.add(new Option(text,v));sel.value=n.region_override||"auto";
     sel.addEventListener("change",()=>changeNode(n,{region_override:sel.value}));
     actions.append(sel);
-    if(n.global_excluded) actions.append(mkButton("Global Restore",()=>changeNode(n,{global_exclude:false})));
-    else actions.append(mkButton("Global Exclude",()=>changeNode(n,{global_exclude:true})));
+    if(n.global_excluded) actions.append(mkButton("全局恢复",()=>changeNode(n,{global_exclude:false})));
+    else actions.append(mkButton("全局排除",()=>changeNode(n,{global_exclude:true})));
     item.classList.add("node-item");
     item.append(data,actions);
     fragment.append(item);
@@ -185,13 +216,13 @@ async function changeNode(n,patch){
 async function reloadRules(){
   const rules=await request("/api/rules");$("rules").replaceChildren();
   for(const r of rules){
-    const item=txt("div","","item"),data=document.createElement("div"),actions=txt("div","","actions");
+    const item=txt("div","","item"),data=document.createElement("div"),actions=txt("div","","kr-actions");
     const source=allSources.find(s=>s.id===r.source_id)?.name||T.all;
-    data.append(txt("h3",r.pattern),txt("div",`${T.source}: ${source}`,"subtext"));
+    data.append(txt("h3",r.pattern,"kr-card-title kr-mono"),txt("div",`${T.source}: ${source}`,"kr-caption"));
     actions.append(mkButton(T.exclude,()=>task(async()=>{await request(`/api/rules/${r.id}`,{method:"DELETE"});await reloadAll();}),"danger"));
     item.append(data,actions);$("rules").append(item);
   }
-  if(!rules.length)$("rules").append(txt("p",T.empty,"empty"));
+  if(!rules.length)$("rules").append(txt("p",T.empty,"kr-empty"));
 }
 async function reloadAll(){
   // Independent sections should render as soon as their own API finishes.
@@ -206,16 +237,16 @@ $("source-add").addEventListener("submit",e=>{e.preventDefault();task(async()=>{
   const payload={name:$("source-name").value.trim(),url:$("source-url").value.trim(),ua:$("source-ua").value.trim()};
   const added=await json("POST","/api/sources",payload);$("source-url").value="";
   try {const result=await request(`/api/sources/${added.id}/sync`,{method:"POST"});
-    toast(`Imported: ${result.updated.length}; failed: ${result.failed.length}`);
-  } catch(error){toast(`Source added; refresh failed: ${error.message}`,true);}
+    toast(`已导入：${result.updated.length}; 失败：${result.failed.length}`, result.failed.length > 0);
+  } catch(error){toast(`机场已添加，刷新失败：${error.message}`,true);}
   await reloadAll();
 });});
-$("sync-all").addEventListener("click",()=>task(async()=>{const r=await request("/api/sync",{method:"POST"});await reloadAll();toast(`Updated: ${r.updated.length}; failed: ${r.failed.length}`);}));
+$("sync-all").addEventListener("click",()=>task(async()=>{const r=await request("/api/sync",{method:"POST"});await reloadAll();toast(`已更新：${r.updated.length}; 失败：${r.failed.length}`, r.failed.length > 0);}));
 $("nodes-reload").addEventListener("click",()=>reloadNodes().catch(e=>toast(e.message,true)));
 $("filter-apply").addEventListener("click",()=>{currentPage=1;selected.clear();reloadNodes().catch(e=>toast(e.message,true));});
 $("page-prev").addEventListener("click",()=>{if(currentPage>1){currentPage--;reloadNodes();}});
 $("page-next").addEventListener("click",()=>{if(currentPage<pageCount){currentPage++;reloadNodes();}});
-async function batch(status){if(!selected.size){toast("Please select nodes",true);return;}
+async function batch(status){if(!selected.size){toast("请先选择节点",true);return;}
   await task(async()=>{await json("POST","/api/nodes/batch",{nodes:[...selected.values()],status});selected.clear();await Promise.all([reloadNodes(),reloadFeeds(),reloadStatus()]);toast(T.saved);});
 }
 $("batch-exclude").addEventListener("click",()=>batch("exclude"));
@@ -224,4 +255,4 @@ $("rule-add").addEventListener("submit",e=>{e.preventDefault();task(async()=>{
   await json("POST","/api/rules",{pattern:$("rule-pattern").value,source_id:$("rule-source").value||null});
   $("rule-pattern").value="";await reloadAll();toast(T.saved);
 });});
-localize();reloadAll().catch(e=>toast(e.message,true));
+reloadAll().catch(e=>toast(e.message,true));
